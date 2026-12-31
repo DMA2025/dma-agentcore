@@ -1,0 +1,25 @@
+name: Gateway installer inspection
+on:
+  push:
+    paths:
+      - '.github/workflows/gateway-inspect.yml'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Download public installer as data
+        run: |
+          curl --proto '=https' --max-time 30 --max-filesize 2000000 -fsS https://anyllm.pro/i -o /tmp/gateway-installer.txt
+      - name: Extract candidate HTTPS endpoints without executing installer
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          data = Path('/tmp/gateway-installer.txt').read_text(errors='replace')
+          urls = sorted(set(re.findall(r'https://[a-zA-Z0-9.-]+(?::[0-9]+)?(?:/[a-zA-Z0-9._/-]*)?', data)))
+          for url in urls[:100]:
+              print('Candidate:', url)
+          PY
