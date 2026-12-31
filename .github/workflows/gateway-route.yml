@@ -1,0 +1,28 @@
+name: Gateway route verification
+on:
+  push:
+    paths:
+      - '.github/workflows/gateway-route.yml'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: |
+          curl --proto '=https' --max-time 30 -fsS https://anyllm.pro/i -o /tmp/installer.txt
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          s = Path('/tmp/installer.txt').read_text(errors='replace')
+          for line in s.splitlines():
+              if re.search(r'base_url|wire_api|/codex/models|requires_openai_auth',line,re.I):
+                  if re.search(r'key|token|secret|password|authorization',line,re.I):
+                      continue
+                  print(repr(line[:300]))
+          PY
+          for route in /backend-api/codex/models /backend-api/codex/responses; do
+            printf '%s ' "$route"
+            curl --proto '=https' --max-time 15 -sS -o /tmp/probe -w '%{http_code} %{content_type}\n' "https://anyllm.pro$route"
+          done
