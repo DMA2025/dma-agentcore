@@ -35,3 +35,36 @@ jobs:
           clean/bin/dma-agentcore --version
           clean/bin/dma-agentcore demo
           clean/bin/dma-agentcore check
+      - name: Stage distributions for a requested release
+        if: matrix.python == '3.12' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release DMA AgentCore v1.0.0'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 3
+
+  release:
+    if: github.repository == 'DMA2025/dma-agentcore' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release DMA AgentCore v1.0.0'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: dist
+          path: dist
+      - name: Publish tested distributions to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          wheel=dma_agentcore-1.0.0-py3-none-any.whl
+          source=dma_agentcore-1.0.0.tar.gz
+          sha256sum "$wheel" "$source" > SHA256SUMS
+          gh release create v1.0.0 "$wheel" "$source" SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "DMA AgentCore 1.0.0" \
+            --notes "Python 3.10+ agent pipelines with permissioned tools, SQLite history, an offline CLI and an optional local HTTP service. Start with the [quickstart](https://github.com/DMA2025/dma-agentcore/blob/v1.0.0/README.md). Provider adapters are optional. AnyLLM live compatibility remains experimental."
