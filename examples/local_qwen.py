@@ -4,8 +4,8 @@ import re
 
 from dma_agentcore import Agent
 
-MODEL = "Qwen/Qwen2.5-0.5B-Instruct"
-REVISION = "7ae557604adf67be50417f59c2c2f167def9a775"
+MODEL = "Qwen/Qwen2.5-1.5B-Instruct"
+REVISION = "989aa7980e4cf806f80c7fef2b1adb7bc71aa306"
 
 
 def build_agent(*, offline=False):
@@ -20,7 +20,10 @@ def build_agent(*, offline=False):
 
     @torch.inference_mode()
     def predict(prompt: str) -> str:
-        messages = [{"role": "user", "content": prompt}]
+        messages = [
+            {"role": "system", "content": "You are a careful assistant. Give accurate, concise answers and follow the requested format."},
+            {"role": "user", "content": prompt},
+        ]
         text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
         batch = tokenizer(text, return_tensors="pt", add_special_tokens=False)
         length = batch.input_ids.shape[-1]
