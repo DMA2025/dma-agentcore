@@ -1,0 +1,33 @@
+name: Local model integration test
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['examples/local_qwen.py', '.github/workflows/local-model.yml']
+permissions:
+  contents: read
+jobs:
+  inference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: "1"
+      HF_HUB_DISABLE_XET: "1"
+      OMP_NUM_THREADS: "2"
+      HF_HUB_DOWNLOAD_TIMEOUT: "120"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Install CPU dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.8.0
+          python -m pip install . transformers==4.57.6
+      - name: Verify a real AgentCore answer
+        run: python examples/local_qwen.py --verify
+      - name: Verify again using only local weights
+        run: HF_HUB_OFFLINE=1 python examples/local_qwen.py --offline --verify
