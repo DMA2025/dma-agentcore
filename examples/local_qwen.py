@@ -12,10 +12,11 @@ def build_agent(*, offline=False):
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
+    # Keep checkpoint precision to avoid a float32 copy on CPU.
     options = dict(revision=REVISION, trust_remote_code=False, local_files_only=offline)
     tokenizer = AutoTokenizer.from_pretrained(MODEL, **options)
     model = AutoModelForCausalLM.from_pretrained(
-        MODEL, use_safetensors=True, **options
+        MODEL, dtype="auto", use_safetensors=True, **options
     ).eval()
 
     @torch.inference_mode()
