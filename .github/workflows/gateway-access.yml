@@ -1,0 +1,50 @@
+name: AnyLLM model access
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/gateway-access.yml']
+  workflow_dispatch:
+permissions: {}
+jobs:
+  models:
+    if: github.repository == 'DMA2025/dma-agentcore' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Verify AnyLLM model access without generation')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check one model listing without exposing keys or response bodies
+        env:
+          ANYLLM_API_KEY: ${{ secrets.ANYLLM_API_KEY }}
+        run: |
+          python3 -I - <<'PY'
+          import json, os, urllib.request, urllib.error
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          key = os.environ.get('ANYLLM_API_KEY', '')
+          if not key or not key.isascii() or any(ord(c) < 33 or ord(c) > 126 or c in "'\"" for c in key):
+              raise SystemExit('Missing or malformed secret')
+          url = 'https://anyllm.pro/backend-api/codex/models'
+          req = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + key, 'Accept': 'application/json', 'User-Agent': 'DMA-AgentCore/1.0'})
+          try:
+              with urllib.request.build_opener(NoRedirect()).open(req, timeout=20) as res:
+                  print('HTTP', res.status)
+                  if res.headers.get_content_type() != 'application/json':
+                      raise SystemExit('Expected a JSON catalog')
+                  data = json.loads(res.read(2097152))
+          except urllib.error.HTTPError as err:
+              print('HTTP', err.code)
+              body = err.read(16384).decode(errors='ignore').lower()
+              for word in ('cloudflare', 'ip address', 'region', 'unsupported_country', 'invalid_api_key', 'invalid api key', 'blocked', 'client_version', 'client version', 'user-agent', 'codex cli', 'client not allowed', 'only allowed', 'required header', 'account disabled', 'datacenter', 'proxy', 'policy', 'firewall', 'forbidden'):
+                  if word in body:
+                      print('Matched literal:', word)
+              raise SystemExit('Catalog unavailable')
+          except (OSError, ValueError):
+              raise SystemExit('Invalid gateway response')
+          models = data.get('models', data.get('data', [])) if isinstance(data, dict) else []
+          if not isinstance(models, list) or not models:
+              raise SystemExit('Missing model list')
+          print('Catalog size:', len(models))
+          if not any(isinstance(m, dict) and 'gpt-6.3-astra' in (m.get('slug'), m.get('id')) for m in models):
+              raise SystemExit('Requested ID absent')
+          print('Requested ID listed')
+          PY
