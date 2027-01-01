@@ -43,4 +43,10 @@ jobs:
               ns["send"].click()
           assert "Abuja" in output.getvalue(), "No correct answer from notebook"
           print("Verified notebook Send button returned Abuja")
+          import resource
+          exec(compile(notebook.cells[1].source, "reload", "exec"), ns)
+          assert ns["agent"].run("What is 17 + 25? Answer with a single number.").strip(" .!") == "42"
+          peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1048576
+          print(f"Verified reload and arithmetic, peak RSS {peak:.2f} GiB")
+          assert peak < 6, "Notebook exceeded CPU RAM budget"
           PY
