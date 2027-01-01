@@ -5,6 +5,21 @@
 
 Build a text workflow from Python functions. Add an AI provider, keep a bounded conversation history or expose the workflow to another local program. The core runs on Python 3.10+ with the standard library.
 
+## Try an AI agent without an API key
+
+[Open the AgentCore notebook in Google Colab](https://colab.research.google.com/github/DMA2025/dma-agentcore/blob/main/examples/AgentCore.ipynb). Select **Runtime → Run all**, then enter a question and tap **Send**. The notebook uses a pinned Qwen2.5-1.5B-Instruct model. Each question is independent. Your text stays in the notebook runtime. Use non-sensitive prompts and check answers.
+
+To run on a computer with Python 3.12 and a CPU, use the current repository checkout in a virtual environment.
+
+```sh
+python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.8.0
+python -m pip install . transformers==4.57.6
+python examples/local_qwen.py --verify
+python examples/local_qwen.py --offline
+```
+
+The first run downloads about 3 GB of model data. The second uses the local cache. Type /exit to leave. For the local API, install the API extra and create a separate token as in the [HTTP guide](docs/api.md). Start it with `python examples/local_qwen.py --offline --serve`. The model uses up to 2,048 input tokens and generates up to 128 new tokens. The local model is independent of AnyLLM and does not use its balance.
+
 ## Try it offline
 
 ```sh
