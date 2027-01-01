@@ -1,0 +1,21 @@
+name: Claude via AnyLLM
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/claude-check.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.repository == 'DMA2025/dma-agentcore' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Check Claude Sonnet via the configured AnyLLM gateway once')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Request a single short answer without using any OpenAI credentials
+        env:
+          ANYLLM_API_KEY: ${{ secrets.ANYLLM_API_KEY }}
+        run: python3 -m dma_agentcore check --live --model claude-sonnet-4-6 --protocol chat
