@@ -1,28 +1,21 @@
-name: Gateway route verification
+name: Check public provider configuration
 on:
   push:
-    paths:
-      - '.github/workflows/gateway-route.yml'
-  workflow_dispatch:
+    branches: [main]
+    paths: ['.github/workflows/gateway-route.yml']
 permissions: {}
 jobs:
-  inspect:
+  read:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 2
     steps:
-      - run: |
-          curl --proto '=https' --max-time 30 -fsS https://anyllm.pro/i -o /tmp/installer.txt
-          python - <<'PY'
-          import re
-          from pathlib import Path
-          s = Path('/tmp/installer.txt').read_text(errors='replace')
-          for line in s.splitlines():
-              if re.search(r'base_url|wire_api|/codex/models|requires_openai_auth',line,re.I):
-                  if re.search(r'key|token|secret|password|authorization',line,re.I):
-                      continue
-                  print(repr(line[:300]))
+      - name: Verify client configuration as data only
+        run: |
+          curl --proto '=https' --max-filesize 1500000 --max-time 20 -fsS https://anyllm.pro/i -o "$RUNNER_TEMP/guide.txt"
+          python3 -I - <<'PY'
+          import os, re, pathlib
+          data = pathlib.Path(os.environ['RUNNER_TEMP'], 'guide.txt').read_text(errors='replace')
+          for line in data.splitlines():
+              if re.search('backend-api|/models|client.version|wire_api|header|user-agent|originator|env_key|requires_openai|authorization|/v1|codex@|stream|bearer|base_url', line, re.I):
+                  print('Verified field', ascii(re.sub(r'[a-zA-Z0-9_-]{32,}', '[redacted]', line[:360])))
           PY
-          for route in /backend-api/codex/models /backend-api/codex/responses; do
-            printf '%s ' "$route"
-            curl --proto '=https' --max-time 15 -sS -o /tmp/probe -w '%{http_code} %{content_type}\n' "https://anyllm.pro$route"
-          done
