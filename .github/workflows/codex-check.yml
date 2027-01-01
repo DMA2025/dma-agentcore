@@ -1,0 +1,71 @@
+name: Isolated Codex CLI check
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/codex-check.yml']
+permissions: {}
+jobs:
+  check:
+    if: github.repository == 'DMA2025/dma-agentcore' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Test the official CLI against the configured provider once')
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Verify official Codex release before exposing any credential
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --proto '=https' --proto-redir '=https' --max-time 90 -fsSL https://github.com/openai/codex/releases/download/rust-v0.180.0/codex-x86_64-unknown-linux-musl.tar.gz -o cli.tar.gz
+          echo '5e71d014a798f154f0bf569f7b3b580b6506ddc3981fadbe8c7947c9bb8ea008  cli.tar.gz' | sha256sum -c -
+          tar xzf cli.tar.gz codex-x86_64-unknown-linux-musl
+          mv codex-x86_64-unknown-linux-musl codex
+          ./codex --version
+      - name: Require an exact reply in an empty directory
+        env:
+          ANYLLM_API_KEY: ${{ secrets.ANYLLM_API_KEY }}
+        run: |
+          python3 -I - <<'PY'
+          import os, pathlib, subprocess, tempfile
+          key = os.environ.get("ANYLLM_API_KEY")
+          if not key:
+              raise SystemExit("Missing secret")
+          with tempfile.TemporaryDirectory() as temp:
+              root = pathlib.Path(temp)
+              (root/"empty").mkdir()
+              home = root/"config"
+              home.mkdir()
+              (home/"config.toml").write_text('''
+          model = "gpt-6.3-astra"
+          model_provider = "anyllm"
+          web_search = "disabled"
+          approval_policy = "never"
+          [shell_environment_policy]
+          inherit = "none"
+          [model_providers.anyllm]
+          name = "AnyLLM"
+          base_url = "https://anyllm.pro/backend-api/codex"
+          env_key = "ANYLLM_API_KEY"
+          wire_api = "responses"
+          request_max_retries = 0
+          stream_max_retries = 0
+          supports_websockets = false
+          ''')
+              cmd = [os.environ["RUNNER_TEMP"]+"/codex", "exec", "--ephemeral",
+                     "--sandbox", "read-only", "--disable", "shell_tool",
+                     "--skip-git-repo-check", "-o", str(root/"reply"),
+                     "Do not call tools. Reply with exactly OK."]
+              try:
+                  p = subprocess.run(cmd, cwd=root/"empty", capture_output=True,
+                      stdin=subprocess.DEVNULL, timeout=70,
+                      env={"HOME":temp,"CODEX_HOME":str(home),"PATH":"/usr/bin:/bin",
+                           "ANYLLM_API_KEY":key})
+              except subprocess.TimeoutExpired:
+                  raise SystemExit("Gateway timeout")
+              if p.returncode == 0 and (root/"reply").is_file() and (root/"reply").read_text().strip()=="OK":
+                  print("Verified completed OK reply")
+              else:
+                  err = p.stderr.decode(errors="replace").lower()
+                  for hint in ("401 unauthorized","403 forbidden","404 not found","405 method not allowed","429 too many requests","502 bad gateway","unexpected status 404","unexpected status 403","invalid api key","not supported","invalid config","unknown feature","missing environment","error loading","not found","connection refused","timed out","stream disconnected","login required","unexpected argument","model not","failed to parse","requires_openai_auth","invalid type","unsupported","error reading","unexpected content type"):
+                      if hint in err:
+                          print("Gateway diagnostic:", hint)
+                  raise SystemExit("Gateway CLI failed to verify the response")
+          PY
