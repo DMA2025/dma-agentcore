@@ -16,6 +16,6 @@ jobs:
           import os, re, pathlib
           data = pathlib.Path(os.environ['RUNNER_TEMP'], 'guide.txt').read_text(errors='replace')
           for line in data.splitlines():
-              if re.search('backend-api|/models|client.version|wire_api|header|user-agent|originator|env_key|requires_openai|authorization|/v1|codex@|stream|bearer|base_url|baseurl|openai-compatible|@ai-sdk', line, re.I):
+              if re.search('backend-api|/models|client.version|wire_api|header|user-agent|originator|env_key|requires_openai|authorization|/v1|codex@|stream|bearer|base_url|baseurl|api_root|openai|chat/completions|responses|astra|api_root|npm|domain|https://anyllm', line, re.I):
                   print('Verified field', ascii(re.sub(r'[a-zA-Z0-9_-]{32,}', '[redacted]', line[:360])))
           PY
