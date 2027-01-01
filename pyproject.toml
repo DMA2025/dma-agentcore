@@ -1,13 +1,30 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "dma-agentcore"
-version = "0.1.0"
-description = "Extensible agent orchestration toolkit"
+version = "1.0.0"
+description = "Python agents with permissioned tools, bounded conversation memory and a local HTTP API"
+readme = "README.md"
 requires-python = ">=3.10"
-license = {text = "Apache-2.0"}
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{name = "DMA DIGITAL SERVICE LTD"}]
+
+[project.urls]
+Repository = "https://github.com/DMA2025/dma-agentcore"
+Issues = "https://github.com/DMA2025/dma-agentcore/issues"
+
+[project.optional-dependencies]
+api = ["fastapi>=0.115,<1", "uvicorn>=0.32,<1", "pydantic>=2,<3"]
+test = ["httpx>=0.27,<1"]
+openai = ["openai>=1.68"]
+gemini = ["google-genai>=1"]
+claude = ["anthropic>=0.45"]
+
+[project.scripts]
+dma-agentcore = "dma_agentcore.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["dma_agentcore*"]

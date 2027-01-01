@@ -1,13 +1,10 @@
 name: AnyLLM model access
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/gateway-access.yml']
   workflow_dispatch:
 permissions: {}
 jobs:
   models:
-    if: github.repository == 'DMA2025/dma-agentcore' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Verify AnyLLM model access without generation')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -23,7 +20,7 @@ jobs:
           key = os.environ.get('ANYLLM_API_KEY', '')
           if not key or not key.isascii() or any(ord(c) < 33 or ord(c) > 126 or c in "'\"" for c in key):
               raise SystemExit('Missing or malformed secret')
-          url = 'https://anyllm.pro/backend-api/codex/models'
+          url = 'https://anyllm.pro/v1/models'
           req = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + key, 'Accept': 'application/json', 'User-Agent': 'DMA-AgentCore/1.0'})
           try:
               with urllib.request.build_opener(NoRedirect()).open(req, timeout=20) as res:

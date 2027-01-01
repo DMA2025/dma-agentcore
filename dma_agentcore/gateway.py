@@ -1,4 +1,5 @@
 """Minimal synchronous Responses client. No redirects or automatic retries."""
+import http.client
 import json
 import os
 import re
@@ -7,7 +8,8 @@ import urllib.request
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
-ANYLLM = "https://anyllm.pro/backend-api/codex"
+ANYLLM = "https://anyllm.pro/v1"
+ANYLLM_CODEX = "https://anyllm.pro/backend-api/codex"
 MAX_BODY = 2 * 1024 * 1024
 
 
@@ -94,6 +96,7 @@ class _Gateway:
     url: str
     model: str
     limit: int
+    protocol: str
     key: str = field(repr=False)
 
     def __call__(self, prompt: str) -> str:
@@ -106,8 +109,13 @@ class _Gateway:
                        "content": [{"type": "input_text", "text": prompt}]}],
             "max_output_tokens": self.limit,
         }
+        route = "/responses"
+        if self.protocol == "chat":
+            route = "/chat/completions"
+            payload = {"model": self.model, "messages": [{"role": "user", "content": prompt}],
+                       "max_completion_tokens": self.limit, "stream": False}
         request = urllib.request.Request(
-            self.url + "/responses", data=json.dumps(payload).encode(),
+            self.url + route, data=json.dumps(payload).encode(),
             headers={"Authorization": "Bearer " + self.key, "Content-Type": "application/json",
                      "Accept": "text/event-stream, application/json", "User-Agent": "DMA-AgentCore/1.0"},
         )
@@ -116,28 +124,51 @@ class _Gateway:
                 body = r.read(MAX_BODY + 1)
                 if len(body) > MAX_BODY:
                     raise GatewayError("Response too large")
-                return _decode(body, r.headers.get_content_type())
+                mime = r.headers.get_content_type()
+                if self.protocol == "chat":
+                    return _decode_chat(body, mime)
+                return _decode(body, mime)
         except urllib.error.HTTPError as error:
-            with error:
-                failure = _reject(error.code, error.read(16384))
+            try:
+                with error:
+                    failure = _reject(error.code, error.read(16384))
+            except (OSError, http.client.HTTPException):
+                failure = GatewayError(f"HTTP {error.code}")
             raise failure from None
-        except (OSError, ValueError, RecursionError):
+        except (OSError, ValueError, RecursionError, http.client.HTTPException):
             raise GatewayError("Transport or response format error") from None
 
 
+def _decode_chat(body, mime):
+    if mime != "application/json":
+        raise GatewayError("Expected chat JSON")
+    try:
+        choice = json.loads(body)["choices"][0]
+        if choice["finish_reason"] != "stop":
+            raise GatewayError("Incomplete chat reply")
+        answer = choice["message"]["content"]
+    except (KeyError, IndexError, TypeError):
+        raise GatewayError("Malformed chat response") from None
+    if not isinstance(answer, str) or not answer.strip():
+        raise GatewayError("Empty chat response")
+    return answer
+
+
 def gateway_model(base_url: str, model: str, *, key_env: str = "ANYLLM_API_KEY",
-                  max_output_tokens: int = 1024):
+                  max_output_tokens: int = 1024, protocol: str = "responses"):
     """Construct a client for a trusted endpoint configured by the application."""
     url = validate_url(base_url)
     if not isinstance(model, str) or not model.strip():
         raise ValueError("Model name required")
     if type(max_output_tokens) is not int or not 16 <= max_output_tokens <= 8192:
         raise ValueError("Expected an output limit from 16 to 8192")
+    if protocol not in ("chat", "responses"):
+        raise ValueError("Expected chat or responses")
     key = os.environ.get(key_env)
     if not key:
         raise RuntimeError("Missing gateway credential")
-    if key_env == "ANYLLM_API_KEY" and url != ANYLLM:
-        raise ValueError("AnyLLM credentials require the AnyLLM Codex endpoint")
+    if key_env == "ANYLLM_API_KEY" and url not in (ANYLLM, ANYLLM_CODEX):
+        raise ValueError("AnyLLM credentials require an approved AnyLLM endpoint")
     if not re.fullmatch(r"[!-~]+", key) or '"' in key or "'" in key:
         raise ValueError("Invalid credential format")
-    return _Gateway(url, model.strip(), max_output_tokens, key)
+    return _Gateway(url, model.strip(), max_output_tokens, protocol, key)

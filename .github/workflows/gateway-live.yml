@@ -1,35 +1,29 @@
-name: AnyLLM connection
+name: AnyLLM connection (manual)
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/gateway-live.yml']
+    inputs:
+      protocol:
+        description: Protocol confirmed for your account
+        type: choice
+        options: [responses, chat]
+        required: true
+      confirm:
+        description: Allow one provider request using balance
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   smoke:
-    if: github.repository == 'DMA2025/dma-agentcore' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Validate one bounded Responses stream with the AgentCore gateway')
-    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && inputs.confirm
     timeout-minutes: 2
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-          sparse-checkout: dma_agentcore
-      - name: Verify a single short reply without logging user or model data
+      - name: Require a completed OK reply
         env:
           ANYLLM_API_KEY: ${{ secrets.ANYLLM_API_KEY }}
-        run: |
-          python3 - <<'PY'
-          from dma_agentcore.gateway import gateway_model, ANYLLM, GatewayError
-          try:
-              client = gateway_model(ANYLLM, "gpt-6.3-astra", max_output_tokens=32)
-              answer = client("Reply OK only.")
-          except GatewayError as exc:
-              raise SystemExit("Gateway " + str(exc))
-          except Exception:
-              raise SystemExit("Gateway configuration or transport failure")
-          if answer.strip() != 'OK':
-              raise SystemExit('Gateway reply did not match')
-          print('Verified completed OK reply')
-          PY
+          PROTOCOL: ${{ inputs.protocol }}
+        run: python3 -m dma_agentcore check --live --protocol "$PROTOCOL"
