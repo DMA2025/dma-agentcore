@@ -1,5 +1,6 @@
 """Run a local Qwen model in DMA AgentCore. No provider credential required."""
 import argparse
+import re
 
 from dma_agentcore import Agent
 
@@ -40,9 +41,14 @@ def main():
     agent = build_agent(offline=args.offline)
     if args.verify:
         answer = agent.run("What is the capital city of Nigeria? Reply with just the city name.")
-        if answer.strip(" .!").casefold() != "abuja":
+        print("Geography answer:", ascii(answer[:150]))
+        math = agent.run("What is 17 + 25? Answer with a single number.")
+        print("Arithmetic answer:", ascii(math[:150]))
+        if not re.fullmatch(r"(?:the capital (?:city )?of nigeria is )?abuja[.!]?", answer, re.I):
+            raise SystemExit("Unexpected geography answer")
+        if math.strip(" .!") != "42":
             raise SystemExit("Unexpected response from local model")
-        print("Verified local AgentCore answer:", answer.strip(" .!"))
+        print("Verified two independent replies")
     elif args.serve:
         import os
         import uvicorn
